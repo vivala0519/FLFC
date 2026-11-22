@@ -88,6 +88,14 @@
 .weekly-news__endnote p { margin: 8px 0; font-size: 12px; color: var(--news-muted); }
 .weekly-news__endnote time { font-size: 11px; color: var(--news-muted); }
 .weekly-news__footer { display: flex; flex: none; justify-content: space-between; gap: 16px; border-top: 1px solid var(--news-rule); padding: 10px 20px max(10px, env(safe-area-inset-bottom)); color: var(--news-muted); font-size: 10px; }
+@media (max-width: 560px) {
+  .weekly-news__mvp-player { gap: 8px; }
+  .weekly-news__mvp-name { white-space: nowrap; }
+  .weekly-news__mvp-name > strong { font-size: 18px; }
+  .weekly-news__mvp-stats { grid-template-columns: minmax(20px, max-content) minmax(24px, max-content) max-content; gap: 4px; }
+  .weekly-news__mvp-player--goalkeeper .weekly-news__mvp-stats { grid-template-columns: minmax(20px, max-content) minmax(24px, max-content) repeat(2, max-content); }
+  .weekly-news__mvp-stats dd { font-size: 22px; }
+}
 @media (max-width: 480px) {
   .weekly-news-modal { width: calc(100vw - 12px); height: calc(100dvh - 12px); border-radius: 6px; }
   .weekly-news__toolbar { padding-right: 10px; padding-left: 18px; }
@@ -97,17 +105,10 @@
   .weekly-news__headline { padding: 22px 0 10px 0; }
   .weekly-news__headline h2 { font-size: 24px; line-height: 1.55; }
   .weekly-news__summary { font-size: 14px; }
-  .weekly-news__mvp-stats { grid-template-columns: 32px 32px 66px; gap: 8px; }
-  .weekly-news__mvp-player--goalkeeper { flex-direction: column; align-items: stretch; gap: 12px; }
-  .weekly-news__mvp-player--goalkeeper .weekly-news__mvp-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .weekly-news__mvp-name > strong { font-size: 22px; }
-  .weekly-news__mvp-stats dd { font-size: 25px; }
   .weekly-news__section-heading { gap: 9px; }
   .weekly-news__section-heading h3 { font-size: 18px; }
 }
 @media (max-width: 350px) {
   .weekly-news__paper { padding-right: 16px; padding-left: 16px; }
   .weekly-news__brand { font-size: 24px; }
-  .weekly-news__mvp-player { flex-wrap: wrap; }
-  .weekly-news__mvp-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
 }
