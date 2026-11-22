@@ -10,7 +10,13 @@ const NewsPendingModal = ({ dateId, onDismiss, previewPending = false }) => {
   const [status, setStatus] = useState('checking')
   const [dismissed, setDismissed] = useState(false)
   const [news, setNews] = useState(null)
+  const [memberInfo, setMemberInfo] = useState(null)
+  const [dailyMvp, setDailyMvp] = useState(null)
   const isPendingPreview = import.meta.env.DEV && previewPending
+  const hasMvp = status === 'ready' && Array.isArray(news?.mvp) && news.mvp.length > 0
+  const needsMvpStats = hasMvp && news.mvp.some((player) =>
+    !Number.isFinite(player.goals) || !Number.isFinite(player.assists),
+  )
 
   useEffect(() => {
     if (dismissed) return undefined
@@ -30,6 +36,25 @@ const NewsPendingModal = ({ dateId, onDismiss, previewPending = false }) => {
       setStatus('error')
     })
   }, [dateId, dismissed, isPendingPreview])
+
+  useEffect(() => {
+    if (!hasMvp || dismissed) return undefined
+    return onSnapshot(doc(db, 'members', 'info'), (snapshot) => {
+      setMemberInfo(snapshot.data())
+    }, (error) => {
+      console.error('Failed to read weekly news MVP member info:', error)
+    })
+  }, [dismissed, hasMvp])
+
+  useEffect(() => {
+    if (!needsMvpStats || dismissed) return undefined
+    return onSnapshot(doc(db, 'daily_mvp', dateId), (snapshot) => {
+      const players = snapshot.data()?.bestPlayers
+      setDailyMvp({ dateId, players: Array.isArray(players) ? players : [] })
+    }, (error) => {
+      console.error('Failed to read daily MVP stats for weekly news:', error)
+    })
+  }, [dateId, dismissed, needsMvpStats])
 
   const visible = !dismissed && status !== 'checking'
   useEffect(() => {
@@ -56,7 +81,13 @@ const NewsPendingModal = ({ dateId, onDismiss, previewPending = false }) => {
       className={status === 'ready' ? 'weekly-news-modal' : 'm-auto w-[min(92vw,28rem)] rounded-lg border border-gray-200 bg-white p-6 text-center text-gray-900 shadow-xl backdrop:bg-black/50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100'}
     >
       {status === 'ready' ? (
-        <WeeklyNewsArticle news={news} dateId={dateId} onClose={() => dialogRef.current?.close()} />
+        <WeeklyNewsArticle
+          news={news}
+          dateId={dateId}
+          memberInfo={memberInfo}
+          dailyMvpPlayers={dailyMvp?.dateId === dateId ? dailyMvp.players : undefined}
+          onClose={() => dialogRef.current?.close()}
+        />
       ) : <>
       <form method="dialog" className="mb-3 flex justify-end">
         <button type="submit" aria-label="닫기" className="h-8 w-8 rounded text-xl">X</button>

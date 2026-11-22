@@ -56,7 +56,7 @@ const TeamResults = ({ teams }) => (
   </div>
 )
 
-const WeeklyNewsArticle = ({ news, dateId, onClose }) => {
+const WeeklyNewsArticle = ({ news, dateId, memberInfo, dailyMvpPlayers = [], onClose }) => {
   const date = /^\d{6}$/.test(dateId) ? `20${dateId.slice(0, 2)}.${dateId.slice(2, 4)}.${dateId.slice(4, 6)}` : ''
   const title = (news.title || news.titleShort || '이번 주 경기 소식').replace(/^\[FLFC 뉴스\]\s*/, '')
   const articleSections = (Array.isArray(news.sections) ? news.sections : [])
@@ -99,16 +99,25 @@ const WeeklyNewsArticle = ({ news, dateId, onClose }) => {
           ))}
           {mvp.length > 0 && <section className="weekly-news__mvp" aria-label="이번 주 MVP">
             <p className="weekly-news__eyebrow">PLAYER OF THE WEEK</p>
-            {mvp.map((player) => (
-              <div className="weekly-news__mvp-player" key={player.name}>
-                <div className="weekly-news__mvp-name"><span>이번 주 MVP</span><strong>{player.name}</strong></div>
-                <dl className="weekly-news__mvp-stats">
-                  <div><dt>골</dt><dd>{numberLabel(player.goals)}</dd></div>
-                  <div><dt>어시</dt><dd>{numberLabel(player.assists)}</dd></div>
-                  <div><dt>공격포인트</dt><dd>{Number.isFinite(player.goals) && Number.isFinite(player.assists) ? player.goals + player.assists : '-'}</dd></div>
-                </dl>
-              </div>
-            ))}
+            {mvp.map((player) => {
+              const info = memberInfo?.[player.name]
+              const isGoalkeeper = info?.goalkeeper === true || info?.goalKeeper === true
+              const dailyPlayer = dailyMvpPlayers.find((entry) => entry?.name === player.name)
+              const goals = Number.isFinite(player.goals) ? player.goals : dailyPlayer?.goal
+              const assists = Number.isFinite(player.assists) ? player.assists : dailyPlayer?.assist
+              const attackPoints = Number.isFinite(goals) && Number.isFinite(assists) ? goals + assists : null
+              return (
+                <div className={`weekly-news__mvp-player${isGoalkeeper ? ' weekly-news__mvp-player--goalkeeper' : ''}`} key={player.name}>
+                  <div className="weekly-news__mvp-name"><span>이번 주 MVP</span><strong>{player.name}</strong></div>
+                  <dl className="weekly-news__mvp-stats">
+                    <div><dt>골</dt><dd>{numberLabel(goals)}</dd></div>
+                    <div><dt>어시</dt><dd>{numberLabel(assists)}</dd></div>
+                    <div><dt>공격포인트</dt><dd>{numberLabel(attackPoints)}</dd></div>
+                    {isGoalkeeper && <div><dt>클린시트</dt><dd>{numberLabel(player.cleanSheets)}</dd></div>}
+                  </dl>
+                </div>
+              )
+            })}
           </section>}
           {articleSections.length > 0 ? <>
             {introduction.length > 0 && <div className="weekly-news__prose weekly-news__intro">{blockNodes(introduction)}</div>}

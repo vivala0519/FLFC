@@ -54,6 +54,7 @@
 .weekly-news__mvp-name > span { color: var(--news-muted); font-size: 12px; }
 .weekly-news__mvp-name > strong { font-size: 24px; line-height: 1.4; word-break: keep-all; }
 .weekly-news__mvp-stats { display: grid; grid-template-columns: 42px 42px 76px; flex: none; gap: 12px; margin: 0; text-align: center; }
+.weekly-news__mvp-player--goalkeeper .weekly-news__mvp-stats { grid-template-columns: 42px 42px 76px 68px; }
 .weekly-news__mvp-stats dt { color: var(--news-muted); font-size: 11px; white-space: nowrap; }
 .weekly-news__mvp-stats dd { margin: 4px 0 0; font-size: 28px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .weekly-news__mvp-stats > :last-child dd { color: var(--news-accent); }
@@ -97,6 +98,8 @@
   .weekly-news__headline h2 { font-size: 24px; line-height: 1.55; }
   .weekly-news__summary { font-size: 14px; }
   .weekly-news__mvp-stats { grid-template-columns: 32px 32px 66px; gap: 8px; }
+  .weekly-news__mvp-player--goalkeeper { flex-direction: column; align-items: stretch; gap: 12px; }
+  .weekly-news__mvp-player--goalkeeper .weekly-news__mvp-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .weekly-news__mvp-name > strong { font-size: 22px; }
   .weekly-news__mvp-stats dd { font-size: 25px; }
   .weekly-news__section-heading { gap: 9px; }
