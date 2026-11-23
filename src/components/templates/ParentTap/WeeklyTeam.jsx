@@ -4,6 +4,7 @@ import { db } from '../../../../firebase.js'
 import getTimes from '../../../hooks/getTimes.js'
 import getMembers from '@/hooks/getMembers.js'
 import getRecords from '@/hooks/getRecords.js'
+import { createCurrentTimeState } from '@/apis/currentTimeState.js'
 import { collection, getDocs } from 'firebase/firestore'
 
 // import Separator from '../../atoms/Separator.jsx'
@@ -33,27 +34,40 @@ const secondaryTeamActionClass = `${teamActionClass} bg-gray-100 text-gray-700 h
 const playerInputClass = 'h-11 w-full min-w-0 appearance-none rounded-lg border border-[#dbe3ed] bg-white px-1.5 py-0 text-center [font-family:inherit] text-base font-normal leading-normal text-slate-700 outline-none transition-[border-color,box-shadow] duration-[160ms] ease-[ease] placeholder:text-[13px] placeholder:text-slate-500 placeholder:opacity-75 focus:border-blue-600 focus:outline-none focus:shadow-[0_0_0_3px_rgba(37,99,235,0.12)] dark:border-slate-700 dark:bg-[#101827] dark:text-slate-200 dark:placeholder:text-slate-400 dark:focus:border-blue-300 dark:focus:shadow-[0_0_0_3px_rgba(147,197,253,0.12)] motion-reduce:transition-none'
 const weekNavigationClass = 'h-[25px] w-[25px] shrink-0 cursor-pointer rounded-none border-0 bg-transparent p-0 !outline-none focus-visible:!outline focus-visible:!outline-2 focus-visible:!outline-offset-2 focus-visible:!outline-blue-600 dark:focus-visible:!outline-blue-300 [@media(max-width:812px)]:h-[15px] [@media(max-width:812px)]:w-[15px]'
 
+const teamNumbers = [1, 2, 3]
+const makeTeamInputs = (data) => teamNumbers.map((team) =>
+  data?.[team]?.length ? [...data[team]] : Array(6).fill(''),
+)
+
+const getTeamDeadline = (id) => {
+  if (!id) return null
+  return new Date(2000 + Number(id.slice(0, 2)), Number(id.slice(2, 4)) - 1, Number(id.slice(4, 6)), 10)
+}
+
+const canCreateWeeklyTeam = (currentTime, deadline) =>
+  [3, 4, 5, 6].includes(currentTime.getDay()) && (!deadline || deadline <= currentTime)
+
+const isBlankWeeklyTeam = (team) => team && team.data.isOffDay !== true &&
+  teamNumbers.every((number) => {
+    const players = team.data[number]
+    return Array.isArray(players) && players.every((player) => typeof player === 'string' && !player.trim())
+  })
+
 function WeeklyTeam(props) {
-  const { time: { currentTime }} = getTimes()
+  const { time: { currentTime, thisYear, today } } = getTimes()
   const { totalWeeklyTeamData} = getRecords()
   // const { thisYear } = getTimes
   const { setRegisteredTeam } = props
   const [weeklyTeamData, setWeeklyTeamData] = useState([])
-  const [lastDate, setLastDate] = useState('')
   const [page, setPage] = useState(null)
-  const [editMode, setEditMode] = useState(false)
+  const [editingTeamId, setEditingTeamId] = useState(null)
+  const editMode = editingTeamId !== null
   const [createPhase, setCreatePhase] = useState('idle')
   const createPhaseRef = useRef('idle')
   const pendingTeamRef = useRef(null)
   const firstPlayerInputRef = useRef(null)
   const focusNewTeamRef = useRef(false)
-  const [canCreate, setCanCreate] = useState(true)
-  const [activeBorder, setActiveBorder] = useState(false)
-  const [inputTeamData, setInputTeamData] = useState([
-    ['', '', '', '', '', ''],
-    ['', '', '', '', '', ''],
-    ['', '', '', '', '', ''],
-  ])
+  const [inputTeamData, setInputTeamData] = useState(makeTeamInputs)
   const [balancer, setBalancer] = useState('')
   const { membersNickName } = getMembers()
   const selectedWeeklyTeam = weeklyTeamData[page]
@@ -69,15 +83,12 @@ function WeeklyTeam(props) {
     'flex gap-[5px] items-center justify-center cursor-pointer'
   const kakaoButtonStyle = 'bg-kakao bg-[length:100%_100%] w-[40px] h-[40px]'
 
-  const today = currentTime
-  const currentDay = today.getDay()
-  const daysUntilSunday = 7 - currentDay
-  const nextSunday = new Date(today)
-  nextSunday.setDate(today.getDate() + daysUntilSunday)
-
-  const sundayYear = String(nextSunday.getFullYear()).slice(2, 4)
-  const sundayDate = nextSunday.getDate()
-  const sundayMonth = nextSunday.getMonth() + 1
+  const currentDay = currentTime.getDay()
+  const currentTeamId = `${thisYear.slice(-2)}${today}`
+  const todayTeam = currentDay === 0 ? weeklyTeamData.find((team) => team.id === currentTeamId) : undefined
+  const teamDeadline = getTeamDeadline(latestWeeklyTeam?.id)
+  const canCreate = canCreateWeeklyTeam(currentTime, teamDeadline)
+  const activeBorder = Boolean(teamDeadline && teamDeadline > currentTime)
 
   const finishCreateTransition = useCallback((expectedPhase, skipAnimation = false) => {
     if (createPhaseRef.current !== expectedPhase) return
@@ -87,7 +98,8 @@ function WeeklyTeam(props) {
       pendingTeamRef.current = null
       setWeeklyTeamData([...pending.records, pending.team])
       setPage(pending.records.length)
-      setEditMode(true)
+      setInputTeamData(makeTeamInputs())
+      setEditingTeamId(pending.team.id)
       focusNewTeamRef.current = true
       createPhaseRef.current = skipAnimation ? 'idle' : 'entering'
       setCreatePhase(createPhaseRef.current)
@@ -133,7 +145,6 @@ function WeeklyTeam(props) {
     setWeeklyTeamData(totalWeeklyTeamData)
     const lastPage = Math.max(0, totalWeeklyTeamData.length - 1)
     setPage((currentPage) => currentPage === null ? lastPage : Math.min(currentPage, lastPage))
-    setLastDate(totalWeeklyTeamData[totalWeeklyTeamData.length - 1]?.id ?? '')
   }, [totalWeeklyTeamData, editMode, createPhase])
 
   useEffect(() => {
@@ -184,26 +195,7 @@ function WeeklyTeam(props) {
   }
 
   useEffect(() => {
-    if (!lastDate) {
-      setCanCreate(true)
-      setActiveBorder(false)
-      return
-    }
-    if (lastDate) {
-      const lastDateYear = parseInt('20' + lastDate.slice(0, 2))
-      const lastDateMonth = parseInt(lastDate.slice(2, 4), 10) - 1
-      const lastDateDay = parseInt(lastDate.slice(4, 6), 10)
-
-      const lastTeamDate = new Date(lastDateYear, lastDateMonth, lastDateDay)
-      lastTeamDate.setHours(10, 0, 0, 0)
-
-      setCanCreate(![0, 1, 2].includes(currentDay) && lastTeamDate <= currentTime)
-      setActiveBorder(lastTeamDate > currentTime)
-    }
-  }, [lastDate, currentDay, currentTime])
-
-  useEffect(() => {
-    if (isOffDay) setEditMode(false)
+    if (isOffDay) setEditingTeamId(null)
   }, [isOffDay])
 
   const pageMoveHandler = (left) => {
@@ -218,67 +210,62 @@ function WeeklyTeam(props) {
 
   const teamMakerInputHandler = (event, teamIndex, playerIndex) => {
     const value = event.target.value.trim()
-    const newTeamData = [...inputTeamData]
-    newTeamData[teamIndex][playerIndex] = value
-    setInputTeamData(newTeamData)
+    setInputTeamData((teams) => teams.map((team, index) => index === teamIndex
+      ? team.map((player, slot) => slot === playerIndex ? value : player)
+      : team,
+    ))
   }
 
-  const createWeeklyTeamHandler = (isNew) => {
+  const createWeeklyTeamHandler = () => {
     if (createPhaseRef.current !== 'idle') return
-    if (!isNew && (isOffDay || latestTeamIsOffDay)) return
-    // 첫 생성
-    if (isNew) {
-      const newWeeklyTeam = {
-        id: `${sundayYear}${sundayMonth < 10 ? '0' + sundayMonth : sundayMonth}${sundayDate < 10 ? '0' + sundayDate : sundayDate}`,
-        data: {
-          1: [],
-          2: [],
-          3: [],
-        },
-      }
-      if (newWeeklyTeam.id !== latestWeeklyTeam?.id) {
-        pendingTeamRef.current = { team: newWeeklyTeam, records: weeklyTeamData }
-        createPhaseRef.current = 'leaving'
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          finishCreateTransition('leaving', true)
-        } else {
-          setCreatePhase('leaving')
-        }
-      } else {
-        Swal.fire({
-          icon: 'error',
-          title: '이미 생성된 주차입니다.',
-        })
-      }
-    } else {
-      // 수정
-      setInputTeamData([
-        latestWeeklyTeam?.data[1] ?? ['', '', '', '', '', ''],
-        latestWeeklyTeam?.data[2] ?? ['', '', '', '', '', ''],
-        latestWeeklyTeam?.data[3] ?? ['', '', '', '', '', ''],
-      ])
-      setEditMode(true)
+    const { currentTime: clickTime } = createCurrentTimeState()
+    if (!canCreate || !canCreateWeeklyTeam(clickTime, teamDeadline)) return
+
+    const nextSunday = new Date(clickTime)
+    nextSunday.setDate(clickTime.getDate() + 7 - clickTime.getDay())
+    const { thisYear: teamYear, today: teamDate } = createCurrentTimeState(nextSunday)
+    const newWeeklyTeam = { id: `${teamYear.slice(-2)}${teamDate}`, data: { 1: [], 2: [], 3: [] } }
+    if (totalWeeklyTeamData.some((team) => team.id === newWeeklyTeam.id)) {
+      Swal.fire({ icon: 'error', title: '이미 생성된 주차입니다.' })
+      return
     }
+
+    pendingTeamRef.current = { team: newWeeklyTeam, records: weeklyTeamData }
+    createPhaseRef.current = 'leaving'
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finishCreateTransition('leaving', true)
+    } else {
+      setCreatePhase('leaving')
+    }
+  }
+
+  const editWeeklyTeamHandler = (team) => {
+    const teamPage = weeklyTeamData.findIndex((item) => item.id === team.id)
+    if (teamPage === -1 || team.data.isOffDay === true) return
+    setPage(teamPage)
+    setInputTeamData(makeTeamInputs(team.data))
+    setEditingTeamId(team.id)
   }
 
   const registerTeamHandler = () => {
-    if (isOffDay || latestTeamIsOffDay) return
-    const newWeeklyTeamData = [...weeklyTeamData]
+    const draftTeam = weeklyTeamData.find((team) => team.id === editingTeamId)
+    const teamToSave = totalWeeklyTeamData.find((team) => team.id === editingTeamId) ?? draftTeam
+    if (!teamToSave || teamToSave.data.isOffDay === true) return
     const replacedTeamData = inputTeamData.map(team =>
         team.map(name => membersNickName[name]?.slice(1) ?? name)
     )
-    const newData = {
-      ...newWeeklyTeamData[weeklyTeamData.length - 1].data,
-      1: replacedTeamData[0],
-      2: replacedTeamData[1],
-      3: replacedTeamData[2],
+    const registeredTeam = {
+      id: editingTeamId,
+      data: {
+        ...teamToSave.data,
+        1: replacedTeamData[0],
+        2: replacedTeamData[1],
+        3: replacedTeamData[2],
+      },
     }
-
-    newWeeklyTeamData[weeklyTeamData.length - 1].data = newData
-    setRegisteredTeam(weeklyTeamData[weeklyTeamData.length - 1])
-    setWeeklyTeamData(newWeeklyTeamData)
-    setEditMode(false)
-    setCanCreate(false)
+    setRegisteredTeam(registeredTeam)
+    setWeeklyTeamData(weeklyTeamData.map((team) => team.id === editingTeamId ? registeredTeam : team))
+    setEditingTeamId(null)
   }
 
   const displayDateText = (value) => {
@@ -364,7 +351,7 @@ function WeeklyTeam(props) {
                 >
                   <div className={editMode ? 'w-full min-w-0' : 'flex w-full min-w-0 flex-col gap-3 p-1 rounded-md'}>
                     {!editMode ? (
-                      [1, 2, 3].map((team, index) => (
+                      teamNumbers.map((team, index) => (
                         <div key={index} className="flex w-full min-w-0 items-center gap-2">
                           <img src={teamIcons[team]} alt={`${team}팀`} className="h-8 w-8 shrink-0 self-center object-contain" />
                           <div className="grid min-w-0 flex-1 grid-cols-3 gap-1">
@@ -422,25 +409,26 @@ function WeeklyTeam(props) {
               </div>
             )}
             <div className="w-full flex justify-center">
-              {canCreate ? (
-                !editMode ? (
-                  (!weeklyTeamData.length || page === weeklyTeamData.length - 1) && (
-                    <div>
-                      <button
-                        type="button"
-                        className={primaryTeamActionClass}
-                        disabled={createPhase !== 'idle'}
-                        onClick={() => createWeeklyTeamHandler(true)}
-                      >
-                        <PlusIcon className="h-4 w-4" aria-hidden="true" />
-                        <span>이번주 팀 생성하기</span>
-                      </button>
-                    </div>
-                  )
-                ) : (
-                  <button type="button" className={primaryTeamActionClass} onClick={registerTeamHandler}>
-                    <CheckIcon className="h-4 w-4" aria-hidden="true" />
-                    <span>등록하기</span>
+              {editMode ? (
+                <button type="button" className={primaryTeamActionClass} onClick={registerTeamHandler}>
+                  <CheckIcon className="h-4 w-4" aria-hidden="true" />
+                  <span>등록하기</span>
+                </button>
+              ) : isBlankWeeklyTeam(todayTeam) ? (
+                <button type="button" className={primaryTeamActionClass} onClick={() => editWeeklyTeamHandler(todayTeam)}>
+                  <PencilIcon className="h-4 w-4" aria-hidden="true" />
+                  <span>오늘 팀 명단 입력</span>
+                </button>
+              ) : canCreate ? (
+                (!weeklyTeamData.length || page === weeklyTeamData.length - 1) && (
+                  <button
+                    type="button"
+                    className={primaryTeamActionClass}
+                    disabled={createPhase !== 'idle'}
+                    onClick={createWeeklyTeamHandler}
+                  >
+                    <PlusIcon className="h-4 w-4" aria-hidden="true" />
+                    <span>이번주 팀 생성하기</span>
                   </button>
                 )
               ) : !activeBorder ? (
@@ -450,17 +438,12 @@ function WeeklyTeam(props) {
                     <p className="font-dnf-forged text-xs">Open : 참여투표 종료 후</p>
                   </div>
                 )
-              ) : editMode ? (
-                <button type="button" className={primaryTeamActionClass} onClick={registerTeamHandler}>
-                  <CheckIcon className="h-4 w-4" aria-hidden="true" />
-                  <span>등록하기</span>
-                </button>
               ) : (
                 !isOffDay &&
                 !latestTeamIsOffDay &&
                 [0, 4, 5, 6, 7].includes(currentDay) && (
                   <div className='flex justify-center items-center gap-4'>
-                    <button type="button" className={secondaryTeamActionClass} onClick={() => createWeeklyTeamHandler(false)}>
+                    <button type="button" className={secondaryTeamActionClass} onClick={() => editWeeklyTeamHandler(latestWeeklyTeam)}>
                       <PencilIcon className="h-4 w-4" aria-hidden="true" />
                       <span>수정</span>
                     </button>
