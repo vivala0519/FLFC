@@ -603,7 +603,7 @@ const AnalysisTap = (props) => {
   const [twentyTwentyClub, setTwentyTwentyClub] = useState({})
   const [greedyPlayer, setGreedyPlayer] = useState({})
   const [altruisticPlayer, setAltruisticPlayer] = useState({})
-  const [analysisView, setAnalysisView] = useState('overview')
+  const [analysisView, setAnalysisView] = useState('all')
   const [showAnalysisLoading, setShowAnalysisLoading] = useState(true)
   const [analysisTransition, setAnalysisTransition] = useState('idle')
   const analysisStageRef = useRef(null)
