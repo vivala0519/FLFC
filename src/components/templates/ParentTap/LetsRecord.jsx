@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, useRef, useMemo } from 'react'
+import { useAtomValue } from 'jotai'
 import { doc, setDoc } from 'firebase/firestore'
 import { db } from '../../../../firebase.js'
 import getTimes from '@/hooks/getTimes.js'
 import getMembers from '@/hooks/getMembers.js'
 import getRecords from '@/hooks/getRecords.js'
+import { weeklyTeamLoadFailedAtom } from '@/store/atoms.js'
 
 import NewsPendingModal from '@/components/organisms/NewsPendingModal.jsx'
 import RecordContainer from '@/components/organisms/RecordContainer.jsx'
@@ -26,6 +28,7 @@ const LetsRecord = (props) => {
   const { today, thisDay, thisYear, currentTime, gameEndTime, recordTapCloseTime } = time
   const { existingMembers, oneCharacterMembers, membersNickName } = getMembers()
   const { totalWeeklyTeamData, firestoreRecord, todaysRealtimeRound, todaysRequestList } = getRecords()
+  const weeklyTeamLoadFailed = useAtomValue(weeklyTeamLoadFailedAtom)
   const { open, setOpen, headerHeight } = props
   const writeContainerRef = useRef(null)
   const recordBurstTargetRef = useRef(null)
@@ -34,7 +37,6 @@ const LetsRecord = (props) => {
     recordBurstControllerRef.current?.scrollToLatest()
   }, [])
   const feverTimeRef = useRef(null)
-  const [weeklyTeamData, setWeeklyTeamData] = useState(null)
   const [todayRecord, setTodayRecord] = useState([])
   const [displayRecord, setDisplayRecord] = useState([])
   const [editingRecordKey, setEditingRecordKey] = useState(null)
@@ -63,15 +65,20 @@ const LetsRecord = (props) => {
   // style class
   const tapContainerStyle = `flex flex-col items-center w-full relative ${!open ? 'justify-center h-[75vh] top-[-21px]' : 'top-2'}`
   const templateContainerStyle = 'flex flex-col items-center w-full'
-  const { isReady: isWeeklyTeamReady, isOffDay, isPreviousGameOffDay, canRegister } = getRecordAvailability(time, totalWeeklyTeamData)
+  const { isReady: isWeeklyTeamReady, isOffDay, isPreviousGameOffDay, isRecordTime, todayTeam, canRegister, pollingTeamId } =
+    getRecordAvailability(time, totalWeeklyTeamData)
+  const weeklyTeamData = thisDay === 0 ? todayTeam : totalWeeklyTeamData?.[totalWeeklyTeamData.length - 1]
+  let weeklyTeamMessage = ''
+  if (isRecordTime && !canRegister && !isOffDay) {
+    if (weeklyTeamLoadFailed) {
+      weeklyTeamMessage = pollingTeamId
+        ? '팀 명단을 불러오지 못해 다시 시도 중입니다.'
+        : '팀 명단을 불러오지 못했습니다. 새로고침해 주세요.'
+    } else if (!isWeeklyTeamReady) weeklyTeamMessage = '오늘 팀 명단을 불러오는 중입니다.'
+    else weeklyTeamMessage = '오늘 팀 명단이 아직 등록되지 않았습니다.'
+  }
   const canWriteFirestoreRecord = canRegister
   const canWriteFirestoreStats = canWriteFirestoreRecord
-
-  useEffect(() => {
-    if (totalWeeklyTeamData?.length) {
-      setWeeklyTeamData(totalWeeklyTeamData[totalWeeklyTeamData.length - 1])
-    }
-  }, [totalWeeklyTeamData])
 
   useEffect(() => {
     const container = writeContainerRef.current
@@ -500,6 +507,7 @@ const LetsRecord = (props) => {
             canRegister={canRegister}
             playingTeams={playingTeams}
             isOffDay={isOffDay}
+            weeklyTeamMessage={weeklyTeamMessage}
             weeklyTeamData={weeklyTeamData}
             pendingRoundId={pendingRoundId}
             requestUpdateMode={requestUpdateMode}

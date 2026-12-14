@@ -68,6 +68,7 @@ const WriteContainer = (props) => {
     open,
     canRegister,
     isOffDay,
+    weeklyTeamMessage,
     setLastRecord,
     requestUpdateMode,
     setRequestUpdateMode,
@@ -610,7 +611,11 @@ const WriteContainer = (props) => {
         />
       ) : (
         <div className="relative flex justify-center">
-          {isOffDay || !requestUpdateMode ? (
+          {weeklyTeamMessage ? (
+            <p className="px-4 py-6 text-sm text-gray-500 dark:text-gray-400" role="status">
+              {weeklyTeamMessage}
+            </p>
+          ) : isOffDay || !requestUpdateMode ? (
             <div className={'w-[98%] flex justify-center'}>
               <InfoMessageBox open={open} isOffDay={isOffDay} />
               {/*{showRequestUpdateButton && (*/}

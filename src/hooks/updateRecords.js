@@ -7,27 +7,34 @@ import {
   firestoreRecordAtom,
   statusBoardStatAtom,
   totalWeeklyTeamDataAtom,
+  weeklyTeamLoadFailedAtom,
   existingMembersAtom,
   timeAtom,
 } from '@/store/atoms'
-import { collection, onSnapshot } from 'firebase/firestore'
+import { collection, doc, getDocFromServer, onSnapshot } from 'firebase/firestore'
 import { db as firestoreDb } from '../../firebase.js'
 import { analyzeForStatusBoard } from '../apis/analyzeData.js'
 import { getAnalysisCachePeriod } from '../apis/analysisDataCache.js'
 import { subscribeAnalysisYearRecords } from '../apis/analysisYearRecords.js'
+import { getRecordAvailability } from '../apis/recordAvailability.js'
+import { createCurrentTimeState } from '../apis/currentTimeState.js'
+
+const WEEKLY_TEAM_RETRY_MS = 10_000
 
 export default function useUpdateRecords(yearParameter, setRecordRoomLoadingFlag) {
   const [, setTodaysRealtimeRound] = useAtom(todaysRealtimeRoundAtom)
   const [, setRequestList] = useAtom(requestListAtom)
   const [firestoreRecord, setFirestoreRecord] = useAtom(firestoreRecordAtom)
   const [, setStatusBoardStat] = useAtom(statusBoardStatAtom)
-  const [, setWeeklyTeamData] = useAtom(
+  const [weeklyTeams, setWeeklyTeamData] = useAtom(
     totalWeeklyTeamDataAtom,
   )
+  const [, setWeeklyTeamLoadFailed] = useAtom(weeklyTeamLoadFailedAtom)
   const [existingMembers] = useAtom(existingMembersAtom)
   const [time] = useAtom(timeAtom)
 
   const { thisYear, thisMonth, currentTime } = time
+  const { pollingTeamId } = getRecordAvailability(time, weeklyTeams)
   const cacheDayKey = getAnalysisCachePeriod(currentTime).dayKey
   const selectedYear = String(yearParameter || thisYear)
   const currentYearRecords = firestoreRecord?.[thisYear]
@@ -124,13 +131,53 @@ export default function useUpdateRecords(yearParameter, setRecordRoomLoadingFlag
 
           // 데이터가 변경될 때마다 state 업데이트
           setWeeklyTeamData(fetchedWeeklyTeamData)
+          setWeeklyTeamLoadFailed(false)
         },
         (error) => {
+          setWeeklyTeamLoadFailed(true)
           console.error('실시간 데이터를 가져오는 중 에러 발생:', error)
         }
     )
 
     // 2. 컴포넌트가 언마운트될 때 리스너 해제 (메모리 누수 방지)
     return () => unsubscribe()
-  }, [setWeeklyTeamData])
+  }, [setWeeklyTeamData, setWeeklyTeamLoadFailed])
+
+  useEffect(() => {
+    if (!pollingTeamId) return undefined
+
+    const teamRef = doc(firestoreDb, 'weeklyTeam', pollingTeamId)
+    let cancelled = false
+    let timer
+    const shouldRetry = () => !cancelled &&
+      getRecordAvailability(createCurrentTimeState()).pollingTeamId === pollingTeamId
+
+    const retry = async () => {
+      if (!shouldRetry()) return
+      try {
+        const snapshot = await getDocFromServer(teamRef)
+        if (!shouldRetry()) return
+
+        setWeeklyTeamLoadFailed(false)
+        if (snapshot.exists()) {
+          const team = { id: snapshot.id, data: snapshot.data() }
+          setWeeklyTeamData((previous) => {
+            if (previous?.some(({ id }) => id === team.id)) return previous
+            return [...(previous ?? []), team].sort((a, b) => a.id.localeCompare(b.id))
+          })
+          return
+        }
+      } catch {
+        if (!shouldRetry()) return
+        setWeeklyTeamLoadFailed(true)
+      }
+      timer = window.setTimeout(retry, WEEKLY_TEAM_RETRY_MS)
+    }
+
+    timer = window.setTimeout(retry, WEEKLY_TEAM_RETRY_MS)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [pollingTeamId, setWeeklyTeamData, setWeeklyTeamLoadFailed])
 }
